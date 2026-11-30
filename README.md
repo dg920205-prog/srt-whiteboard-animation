@@ -34,6 +34,34 @@
 6. 确认最终标注后，逐幕渲染 MP4。
 7. 多幕项目在确认各幕成片后合并。
 
+## 社媒发布包（YouTube / Shorts / Reels / TikTok）
+
+成片之后可以一键生成各平台的发布版本：
+
+| 功能 | 脚本 | 说明 |
+|---|---|---|
+| TTS 配音 | `tts_voiceover.py` | 按 SRT 时间轴逐句合成；放不下自动加速，仍放不下则顺延并输出对齐字幕 |
+| 音乐与响度 | `audio_mix.py` | 背景音乐循环/淡出、配音时自动闪避、BS.1770 响度标准化到 -14 LUFS、限峰 -1 dBFS |
+| 画幅导出 | `export_social.py` | 9:16 / 1:1 / 4:5 / 16:9，纸张底色延展，文字全部在平台安全区内 |
+| 字幕烧录 | `export_social.py --captions` | `paper` / `classic` / `box` / `bold`（逐块弹出）/ `karaoke`（逐字变色），可指定强调词 |
+| 开头钩子 | `export_social.py --hook-text` | 前 3 秒叠大字，或先展示完成画面做预告（preroll） |
+| 标题 / CTA / 水印 / 进度条 | `export_social.py` | `--title`、`--cta-text`、`--handle`、`--progress-bar` |
+| A/B 变体 | `export_social.py` | 多个平台 × 多个钩子一次导出 |
+| 质检 | `export_social.py --qa-frames` | 检查帧标出平台遮挡区，并输出 `*.report.json` |
+| 封面 / 缩略图 | `make_cover.py` | YouTube 1280×720、竖版封面（3:4 网格安全区），A/B/C 三种版式 |
+| 章节与上传文案 | `youtube_meta.py` | 由分镜生成章节并按 YouTube 规则校验；标题/标签/话题标签体检；Instagram 文案；CC 字幕 |
+
+```bash
+<ENV_PY> scripts/tts_voiceover.py 字幕.srt --output voice.wav --retime-srt 字幕-对齐.srt
+<ENV_PY> scripts/export_social.py final.mp4 --srt 字幕-对齐.srt --preset shorts,reels,youtube \
+  --captions bold --title "猴子为什么抢香蕉？" --hook-text "最后一幕没人想到" --hook-mode preroll \
+  --cta-text "关注看下一集" --voice voice.wav --bgm music.mp3 --qa-frames --out-dir exports/
+<ENV_PY> scripts/make_cover.py --video final.mp4 --title "猴子为什么抢香蕉？" --preset youtube,reels --out-dir covers/
+python scripts/youtube_meta.py 字幕-对齐.srt --meta meta.json --offset-ms 2500 --out-dir upload/
+```
+
+TTS 默认使用 edge-tts（需联网，`python scripts/prepare_env.py --with-tts` 安装）；也可 `--engine espeak` 离线合成。导出优先调用系统 ffmpeg 编码，没有时自动改用 PyAV。本工具只生成文件，不代为上传或发布。
+
 ## 视觉规范
 
 - 暖米黄色纸张背景：建议 `#F5EBD7`
@@ -150,6 +178,12 @@ srt-whiteboard-animation/
 │   ├── render_annotation_preview.py  # 标注检查图
 │   ├── render_stream_whiteboard.py   # 流式笔迹 MP4 渲染器
 │   ├── merge_scenes.py               # 多幕合并
+│   ├── tts_voiceover.py              # 按字幕时间轴合成配音
+│   ├── audio_mix.py                  # 混音、闪避、响度标准化
+│   ├── export_social.py              # 多平台导出（画幅/字幕/钩子/CTA/音频/质检）
+│   ├── make_cover.py                 # 封面与缩略图 A/B 变体
+│   ├── youtube_meta.py               # 章节与上传文案
+│   ├── social_common.py              # 社媒工具公共模块
 │   └── prepare_env.py                # 依赖环境准备
 └── agents/openai.yaml                # Codex 元数据
 ```
