@@ -1,6 +1,6 @@
 ---
 name: srt-whiteboard-animation
-description: 将 SRT 字幕做成暖米黄纸张底的白板手绘动画：读字幕→输出配图策略→确认后生成统一风格线稿→按叙事语义标注分区→预览台调整→渲染 MP4。编排沿用分区遮罩揭示（annotation.json / sequence / startMs / protectedRegions），但每个区域内的落墨换成 stream 的连续笔迹（骨架/网格 ink→color）。当用户提供 SRT 字幕并要求"字幕做成白板手绘/流式笔迹视频""SRT 生成白板动画""按字幕分镜画手绘"时触发。
+description: 将 SRT 字幕做成暖米黄纸张底的白板手绘动画：读字幕→输出配图策略→确认后生成统一风格线稿→按叙事语义标注分区→预览台调整→渲染 MP4。编排沿用分区遮罩揭示（annotation.json / sequence / startMs / protectedRegions），但每个区域内的落墨换成 stream 的连续笔迹（骨架/网格 ink→color）。成片后可选生成社媒发布包：TTS 配音、背景音乐闪避与 -14 LUFS 响度、YouTube/Shorts/Reels/TikTok 画幅导出、字幕烧录、开头钩子、结尾 CTA、封面/缩略图 A/B 变体、YouTube 章节与上传文案。当用户提供 SRT 字幕并要求"字幕做成白板手绘/流式笔迹视频""SRT 生成白板动画""按字幕分镜画手绘"，或要求把白板动画做成 Shorts/Reels/TikTok/YouTube 发布版时触发。
 ---
 
 # SRT 白板动画（mask 编排 + stream 画法）
@@ -46,6 +46,11 @@ description: 将 SRT 字幕做成暖米黄纸张底的白板手绘动画：读�
 5. **在预览台调整并保存。** 仅在用户确认预览图后，在已打开且已载入对应目录的预览台调整：默认（未播放）显示完整图片和区域框；画布是**矩形代理**：拖区域四边四角改 `region`，右侧改名称/方向/**开始(ms)/结束(ms)**（时长= 结束−开始，只读）与**字幕**，拖动模块列表**调整顺序**（自动重排 `sequence`），选中模块自动高亮对应字幕；拖时间轴或按播放看揭示（未开始区域不显示）；`direction` 只影响此代理。改完点“保存本场景/全部保存”写回原 `.annotation.json`（含每区域 `subtitle`，并把 `sceneDurationMs` 对齐到最后区域结束+0.5s）。**保存后停止，等待用户确认最终标注与时序。**
 6. **命令行渲染成片。** 仅在用户确认最终标注与时序后，用 `render_stream_whiteboard.py` 逐幕出全清 MP4，抽查开场、任意重叠模块中段、结尾三个时间点。**完成后停止，等待用户确认成片。**
 7. **多幕合并（仅适用于多幕）。** 仅在用户确认所有单幕成片后，用 `merge_scenes.py` 按顺序合并成一条。**完成后停止，等待用户确认最终合成视频。**
+8. **社媒发布包（可选，用户要求发布到 YouTube / Shorts / Reels / TikTok 时执行）。** 仅在用户确认最终成片后进行，按下面四个子步骤依次完成，**每个子步骤完成后都停止并等待确认**：
+   - 8a **配音与音乐**：先问清楚用自录配音、TTS 配音还是只要音乐。TTS 用 `tts_voiceover.py` 按字幕时间轴合成；有字幕被顺延时必须同时输出 `--retime-srt`，后续一律使用对齐后的字幕。
+   - 8b **平台导出**：用 `export_social.py` 生成各平台版本（画幅、字幕烧录、开头钩子、标题、结尾 CTA、混音与响度）。导出时加 `--qa-frames`，把三张检查帧给用户看，核对文字都在安全区内、字幕与配音对齐。
+   - 8c **封面 / 缩略图**：用 `make_cover.py` 生成 A/B/C 变体与总览图，由用户挑选。
+   - 8d **上传文案**：由你撰写候选标题、描述、标签、话题标签与章节标题，写入 `meta.json`，再用 `youtube_meta.py` 拼装并体检，把 `upload.md` 交给用户。本 skill **不代为上传或发布**。
 
 ## 目录约定
 
@@ -138,6 +143,58 @@ assets/whiteboard/<项目名>/
    ```bash
    <ENV_PY> scripts/merge_scenes.py --inputs 幕1.mp4 幕2.mp4 幕3.mp4 --output final.mp4
    ```
+
+## 社媒发布（第 8 步）
+
+面向 YouTube 横屏、YouTube Shorts、Instagram Reels、TikTok、Instagram 信息流（1:1、4:5）。所有文字放在平台安全区内（避开按钮列、标题区、进度条）；画幅外扩部分用成片的纸张底色延展，保持白板风格。
+
+| 预设 | 尺寸 | 时长上限 | 用途 |
+|---|---|---|---|
+| `youtube` | 1920×1080 | — | 横屏长视频，缩略图 1280×720 |
+| `shorts` | 1080×1920 | 180s | YouTube Shorts |
+| `reels` | 1080×1920 | 180s | Instagram Reels（封面按 3:4 网格安全区排版） |
+| `tiktok` | 1080×1920 | 600s | TikTok |
+| `square` / `feed45` | 1080×1080 / 1080×1350 | — | Instagram 信息流 |
+
+**字幕样式** `--captions`：`paper`（默认，深灰字配纸色描边，与白板风格一致）、`classic`（白字黑边）、`box`（半透明底框）、`bold`（大字逐块弹出并高亮关键词，适合短视频）、`karaoke`（随朗读逐字变色）、`none`。`--emphasis 词1,词2` 给关键词上强调色。
+
+**开头钩子** `--hook-text`：
+- `--hook-mode overlay`：前 `--hook-sec` 秒在画面上方叠大字；
+- `--hook-mode preroll`：先用完成画面（默认最后一帧）+ 大字做 2–3 秒预告，再从空白纸开始作画。字幕与配音自动后移，`youtube_meta.py` 需用同样的 `--offset-ms`。
+- `--hook-text` 可重复多次，每个钩子输出一条变体（用于 A/B 测试或 Instagram 试播 Reels）。
+
+**音频**：`--voice` 配音、`--bgm` 音乐（不足自动循环、结尾淡出）；配音时音乐自动压低 `--duck-db`；整体按 ITU-R BS.1770 标准化到 -14 LUFS、峰值不超过 -1 dBFS。音频比画面长时定格最后一帧补齐。
+
+命令：
+
+```bash
+# 8a 配音（edge-tts 需联网；先 python scripts/prepare_env.py --with-tts）
+<ENV_PY> scripts/tts_voiceover.py 字幕.srt --output voice.wav --retime-srt 字幕-对齐.srt [--voice zh-CN-YunxiNeural]
+
+# 8b 导出多平台 + 两个钩子变体
+<ENV_PY> scripts/export_social.py final.mp4 --srt 字幕-对齐.srt --preset shorts,reels,youtube --out-dir exports/ \
+    --captions bold --emphasis 香蕉 --title "猴子为什么抢香蕉？" \
+    --hook-text "最后一幕没人想到" --hook-text "3 秒看懂抢香蕉" --hook-mode preroll \
+    --cta-text "关注看下一集" --voice voice.wav --bgm music.mp3 --qa-frames
+
+# 8c 封面 / 缩略图（A/B/C 三个变体 + 总览图）
+<ENV_PY> scripts/make_cover.py --video final.mp4 --title "猴子为什么抢香蕉？" --emphasis 香蕉 \
+    --preset youtube,reels --variants 3 --out-dir covers/ --guides
+
+# 8d 章节与上传文案（有 preroll 时 --offset-ms 填钩子时长）
+python scripts/youtube_meta.py 字幕-对齐.srt --meta meta.json --offset-ms 2500 --out-dir upload/
+
+# 单独混音 / 测响度
+<ENV_PY> scripts/audio_mix.py --voice voice.wav --bgm music.mp3 --output mix.wav
+<ENV_PY> scripts/audio_mix.py --measure exports/final-shorts.mp4
+```
+
+发布前检查：
+- 检查帧中红色区域（平台界面遮挡区）内没有标题、字幕、钩子或主体画面。
+- 字幕与配音对齐；钩子在前 3 秒内出现；结尾 CTA 不被平台按钮遮挡。
+- `*.report.json` 中没有时长超限、缺音轨等警告；响度约 -14 LUFS。
+- `upload.md` 的检查结果全部通过（章节 ≥ 3 个、每章 ≥ 10 秒、首章 0:00、标题长度、话题标签数量）。
+- 封面标题 ≤ 12 字，竖版封面关键内容在 3:4 网格线内。
 
 ## 质量检查
 

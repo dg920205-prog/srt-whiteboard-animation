@@ -11,6 +11,7 @@
 用法：
   python prepare_env.py          # 建环境 + 补依赖，输出 ENV_PY
   python prepare_env.py --check  # 仅探测，缺东西就以非零码退出
+  python prepare_env.py --with-tts  # 额外安装 edge-tts（tts_voiceover.py 在线配音用）
 """
 from __future__ import annotations
 
@@ -29,7 +30,12 @@ DEPS: dict[str, str] = {
     "cv2": "opencv-python",
     "numpy": "numpy",
     "av": "av",  # PyAV：纯 pip 安装的 H.264 编码，无需系统 ffmpeg
-    "PIL": "Pillow",  # render_annotation_preview.py 画区域编号预览图（含中文标签）
+    "PIL": "Pillow",  # render_annotation_preview.py 画区域编号预览图（含中文标签）；社媒导出画字幕/封面
+}
+
+# 可选依赖：仅在 --with-tts 时检查/安装
+TTS_DEPS: dict[str, str] = {
+    "edge_tts": "edge-tts",  # tts_voiceover.py 的在线神经语音引擎
 }
 
 
@@ -85,8 +91,12 @@ def main() -> None:
 
     py = ensure_venv(check_only)
 
+    deps = dict(DEPS)
+    if "--with-tts" in sys.argv:
+        deps.update(TTS_DEPS)
+
     missing: list[str] = []
-    for import_name, pip_name in DEPS.items():
+    for import_name, pip_name in deps.items():
         if can_import(py, import_name):
             print(f"[ok] {pip_name}")
         else:
